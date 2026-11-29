@@ -1174,7 +1174,10 @@ function App() {
                       <td style={{...S.td,fontSize:12}}>{r.course}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700}}>{r.totalScore}</td>
                       <td style={S.td}>{stp!=null?<Chip diff={stp}/>:"—"}</td>
-                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.handicapCounting??"—"}</td>
+                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.fromSheet
+                        ? (r.handicapCounting??"—")
+                        : <input type="number" inputMode="numeric" placeholder="add" title="HCP counting score (shots over par)" style={{...S.fInput,width:52,padding:"3px 5px",fontSize:11,fontFamily:"'IBM Plex Mono',monospace"}} value={r.handicapCounting??""}
+                            onChange={e=>{const v=e.target.value; commitRounds(prev=>prev.map(x=>x.id===r.id?{...x,handicapCounting:v===""||isNaN(parseFloat(v))?null:parseFloat(v)}:x));}}/>}</td>
                     </tr>;
                   })}
                 </tbody>
@@ -1313,13 +1316,18 @@ function App() {
                     const cp=ALL_COURSES.find(c=>c.name===r.course)?.par||72;
                     const stp=r.scoreToPar??(r.totalScore?r.totalScore-cp:null);
                     return <tr key={r.id}>
-                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",color:INL,fontSize:10}}>{r.id<=40?r.id:""}</td>
+                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",color:INL,fontSize:10}}>{!r.fromSheet&&r.detailLoaded===false&&r.id>1e11
+                        ? <button title="Delete this round" aria-label="Delete this round" style={{background:"none",border:"none",color:RD,cursor:"pointer",fontSize:13,padding:0}} onClick={()=>{ if(window.confirm("Delete this "+r.course+" round?")) commitRounds(prev=>prev.filter(x=>x.id!==r.id)); }}>✕</button>
+                        : (r.id<=40?r.id:"")}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{fmtD(r.date)}</td>
                       <td style={{...S.td,fontSize:12}}>{r.course}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700}}>{r.totalScore}</td>
                       <td style={S.td}>{stp!=null?<Chip diff={stp}/>:"—"}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",color:INL,fontSize:11}}>{cp}</td>
-                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.handicapCounting??"—"}</td>
+                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.fromSheet
+                        ? (r.handicapCounting??"—")
+                        : <input type="number" inputMode="numeric" placeholder="add" title="HCP counting score (shots over par)" style={{...S.fInput,width:52,padding:"3px 5px",fontSize:11,fontFamily:"'IBM Plex Mono',monospace"}} value={r.handicapCounting??""}
+                            onChange={e=>{const v=e.target.value; commitRounds(prev=>prev.map(x=>x.id===r.id?{...x,handicapCounting:v===""||isNaN(parseFloat(v))?null:parseFloat(v)}:x));}}/>}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:BR,fontWeight:600}}>{hcpOf(r)!=null?hcpOf(r).toFixed(1):"—"}</td>
                     </tr>;
                   })}
@@ -1530,7 +1538,7 @@ function App() {
                 </div>
               ))}
             </div>
-            {(()=>{ const hc=parseFloat(logForm.handicapCounting); if(isNaN(hc)) return null;
+            {(()=>{ const hc=parseFloat(logForm.handicapCounting); if(isNaN(hc)) return <div style={{background:"#fff7e6",border:"1px solid #f0d9a8",borderRadius:8,padding:"10px 12px",fontSize:12,marginBottom:14}}>Enter the HCP counting score above or your handicap won't change. You can also add it later from the Rounds tab.</div>;
                 const t=computeHandicaps([...rounds,{id:"__new",date:logForm.date,handicapCounting:hc,handicapAfter:null}]).get("__new");
                 return <div style={{background:G,color:CR,borderRadius:8,padding:"10px 14px",marginBottom:14,fontSize:13}}>
                   Handicap after this round: <strong style={{color:BRL}}>{t!=null?t.toFixed(1):"needs 20 rounds with a counting score"}</strong>
