@@ -815,6 +815,10 @@ function App() {
         const byKey = {};
         roundsRef.current.filter(r=>r.fromSheet && r.detailLoaded).forEach(r=>{ byKey[nc(r.course)+"|"+r.date]=r; });
         let withHoles = 0;
+        // A counting score typed in the app is kept when the sheet's cell for that round is blank
+        const typedCount = {};
+        roundsRef.current.forEach(r=>{ if (r.handicapCounting!=null && r.handicapCounting!=="") typedCount[nc(r.course)+"|"+r.date]=r.handicapCounting; });
+        imp.forEach(r=>{ if (r.handicapCounting==null || r.handicapCounting==="") { const t=typedCount[nc(r.course)+"|"+r.date]; if (t!=null) r.handicapCounting=t; } });
         const merged = imp.map(r=>{
           const ex = byKey[nc(r.course)+"|"+r.date];
           if (!ex) return r;
@@ -1198,9 +1202,7 @@ function App() {
                       <td style={{...S.td,fontSize:12}}>{r.course}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700}}>{r.totalScore}</td>
                       <td style={S.td}>{stp!=null?<Chip diff={stp}/>:"—"}</td>
-                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.fromSheet
-                        ? (r.handicapCounting??"—")
-                        : <CountCell value={r.handicapCounting} onSave={raw=>saveCounting(r.id,raw)}/>}</td>
+                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}><CountCell value={r.handicapCounting} onSave={raw=>saveCounting(r.id,raw)}/></td>
                     </tr>;
                   })}
                 </tbody>
@@ -1348,9 +1350,7 @@ function App() {
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontWeight:700}}>{r.totalScore}</td>
                       <td style={S.td}>{stp!=null?<Chip diff={stp}/>:"—"}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",color:INL,fontSize:11}}>{cp}</td>
-                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.fromSheet
-                        ? (r.handicapCounting??"—")
-                        : <CountCell value={r.handicapCounting} onSave={raw=>saveCounting(r.id,raw)}/>}</td>
+                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}><CountCell value={r.handicapCounting} onSave={raw=>saveCounting(r.id,raw)}/></td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:BR,fontWeight:600}}>{hcpOf(r)!=null?hcpOf(r).toFixed(1):"—"}</td>
                     </tr>;
                   })}
