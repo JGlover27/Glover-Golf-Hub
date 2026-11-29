@@ -658,6 +658,21 @@ function Insights({rounds}) {
   );
 }
 
+function CountCell({value,onSave}) {
+  const [d,setD] = useState(value==null?"":String(value));
+  useEffect(()=>{ setD(value==null?"":String(value)); },[value]);
+  const dirty = d !== (value==null?"":String(value));
+  const save = () => onSave(d);
+  return (
+    <div style={{display:"flex",alignItems:"center",gap:4}}>
+      <input type="number" inputMode="decimal" placeholder="add" title="HCP counting score (shots over par)"
+        style={{...S.fInput,width:52,padding:"3px 5px",fontSize:11,fontFamily:"'IBM Plex Mono',monospace"}}
+        value={d} onChange={e=>setD(e.target.value)} onKeyDown={e=>{ if(e.key==="Enter") save(); }}/>
+      {dirty && <button onClick={save} style={{...S.btnG,padding:"3px 8px",fontSize:11}}>Save</button>}
+    </div>
+  );
+}
+
 function App() {
   const [rounds, setRounds] = useState(buildRounds()); // baseline; overwritten by storage on mount
   const roundsRef = useRef(rounds);
@@ -677,6 +692,15 @@ function App() {
   const [confirmReset, setConfirmReset] = useState(false);
   const [pieCourseFlt, setPieCourseFlt] = useState("All");
   const [clubs, setClubs] = useState(DEFAULT_CLUBS);
+  const [hcpFlash, setHcpFlash] = useState("");
+  function saveCounting(id, raw){
+    const v = raw===""||isNaN(parseFloat(raw)) ? null : parseFloat(raw);
+    const next = roundsRef.current.map(x=>x.id===id?{...x,handicapCounting:v}:x);
+    commitRounds(()=>next);
+    const m = computeHandicaps(next);
+    const pts = next.map(r=>{const h=r.handicapAfter??m.get(r.id)??null; return {d:String(r.date),h:(h===null||h===""||isNaN(parseFloat(h)))?null:parseFloat(h)};}).filter(x=>x.h!=null).sort((a,b)=>a.d.localeCompare(b.d));
+    setHcpFlash(v==null ? "✓ Saved. Counting score cleared." : `✓ Saved counting score ${v}.${pts.length?` Handicap is now ${pts[pts.length-1].h.toFixed(1)}.`:""}`);
+  }
 
   // Load from persistent artifact storage on mount
   useEffect(()=>{
@@ -1176,8 +1200,7 @@ function App() {
                       <td style={S.td}>{stp!=null?<Chip diff={stp}/>:"—"}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.fromSheet
                         ? (r.handicapCounting??"—")
-                        : <input type="number" inputMode="numeric" placeholder="add" title="HCP counting score (shots over par)" style={{...S.fInput,width:52,padding:"3px 5px",fontSize:11,fontFamily:"'IBM Plex Mono',monospace"}} value={r.handicapCounting??""}
-                            onChange={e=>{const v=e.target.value; commitRounds(prev=>prev.map(x=>x.id===r.id?{...x,handicapCounting:v===""||isNaN(parseFloat(v))?null:parseFloat(v)}:x));}}/>}</td>
+                        : <CountCell value={r.handicapCounting} onSave={raw=>saveCounting(r.id,raw)}/>}</td>
                     </tr>;
                   })}
                 </tbody>
@@ -1308,6 +1331,7 @@ function App() {
                 {ALL_COURSES.map(c=><option key={c.name}>{c.name}</option>)}
               </select>
             </div>
+            {hcpFlash&&<div style={{background:G,color:CR,borderRadius:8,padding:"10px 14px",marginBottom:12,fontSize:13}}>{hcpFlash}</div>}
             <div style={S.tw}>
               <table style={S.tbl}>
                 <thead><tr>{["#","Date","Course","Score","vs Par","Crs Par","HCP Score","HCP After"].map(h=><th key={h} style={S.th}>{h}</th>)}</tr></thead>
@@ -1326,8 +1350,7 @@ function App() {
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",color:INL,fontSize:11}}>{cp}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{r.fromSheet
                         ? (r.handicapCounting??"—")
-                        : <input type="number" inputMode="numeric" placeholder="add" title="HCP counting score (shots over par)" style={{...S.fInput,width:52,padding:"3px 5px",fontSize:11,fontFamily:"'IBM Plex Mono',monospace"}} value={r.handicapCounting??""}
-                            onChange={e=>{const v=e.target.value; commitRounds(prev=>prev.map(x=>x.id===r.id?{...x,handicapCounting:v===""||isNaN(parseFloat(v))?null:parseFloat(v)}:x));}}/>}</td>
+                        : <CountCell value={r.handicapCounting} onSave={raw=>saveCounting(r.id,raw)}/>}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:BR,fontWeight:600}}>{hcpOf(r)!=null?hcpOf(r).toFixed(1):"—"}</td>
                     </tr>;
                   })}
