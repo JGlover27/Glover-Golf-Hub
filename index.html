@@ -90,11 +90,11 @@ const ROUNDS_RAW = [
 const CH_DEFAULTS = { "Tinsley": { tee:"Yellow", cr:"67.3", slope:"117" }, "Whipsnade": { tee:"Yellow", cr:"71.8", slope:"119" }, "Weston Turville": { tee:"Yellow", cr:"67.8", slope:"116" },
   "Aylesbury Vale": { tee:"Yellow", cr:"70.2", slope:"118" }, "Three Locks": { tee:"Yellow", cr:"68.3", slope:"114" }, "Bulwell Forest": { tee:"Yellow", cr:"65.5", slope:"114" },
   "Tapton Park": { tee:"Yellow", cr:"68.5", slope:"120" }, "Beauchief": { tee:"Yellow", cr:"66.8", slope:"113" },
-  "Bulwell Hall": { tee:"Yellow", cr:"67.7", slope:"122" } };
+  "Bulwell Hall": { tee:"Yellow", cr:"67.7", slope:"122" },
+  "Concord": { tee:"", cr:"62.1", slope:"103" } };
 // Courses whose handicap details need a second look before you rely on them
 const CH_FLAGS = {
   "Tapton Park": "Rating and slope were read from the board header only. The conversion table hasn't been checked against the board, and this course's tab must be synced first.",
-  "Beauchief": "The board photo had no course name, so it was matched by par. Confirm the rating and slope, and sync this course's tab first.",
 };
 function courseHcp(index, cr, slope, par){ return Math.floor(index*slope/113 + (cr-par) + 0.5 + 1e-9); } // 1e-9 stops a value of exactly x.5 rounding down through floating-point error
 // Shots given on a hole by stroke index (SI 1 = hardest). Negative course handicaps (plus) give shots back on the easiest holes.
@@ -271,15 +271,9 @@ function restorePristineCourses() {
 }
 
 function buildRounds() {
-  // Hole-by-hole data comes ONLY from JSON sync, never from hardcoded data.
-  // Previously the course objects contained round data read from screenshots
-  // which was often inaccurate (e.g. misread scores). Now buildRounds just
-  // sets up the baseline round list with summary-level data; hole data is
-  // populated when the user syncs each course tab from their Google Sheet.
-  return ROUNDS_RAW.map(r => {
-    const cd = ALL_COURSES.find(c=>c.name===r.course);
-    return {...r, par: cd?.par || 72, detailLoaded: false};
-  });
+  // Starts empty on purpose: every round comes from Sync All (or Restore backup), so an empty app
+  // means "no data loaded yet" instead of silently showing old sample rounds.
+  return [];
 }
 
 function holeStats(cd, cRounds) {
@@ -827,10 +821,10 @@ function App() {
   const hcpPts = [...rounds].filter(r=>hcpOf(r)!=null)
     .sort((a,b)=>String(a.date).localeCompare(String(b.date)))
     .map(r=>({x:fmtD(r.date), y:hcpOf(r), d:r.date}));
-  const hcpSeries = hcpPts.length>=2 ? hcpPts : HCP_SERIES.map(p=>({x:p.r,y:p.v,d:""}));
-  const hcpNow = hcpSeries[hcpSeries.length-1];
-  const hcpFirst = hcpSeries[0];
-  const hcpNowTxt = hcpNow.y.toFixed(1);
+  const hcpSeries = hcpPts;
+  const hcpNow = hcpSeries.length ? hcpSeries[hcpSeries.length-1] : null;
+  const hcpFirst = hcpSeries.length ? hcpSeries[0] : null;
+  const hcpNowTxt = hcpNow ? hcpNow.y.toFixed(1) : "—";
 
   const cStats = ALL_COURSES.map(c=>{
     const cr=rounds.filter(r=>r.course===c.name), sc=cr.map(r=>r.totalScore).filter(Boolean);
@@ -1251,7 +1245,7 @@ function App() {
                 [false,"Rounds",rounds.length,`${new Set(rounds.map(r=>r.course)).size} courses`],
                 [true,"Best Score",allScores.length?Math.min(...allScores):"—","—"],
                 [false,"Avg Score",avg(allScores),"see Avg to Par below"],
-                [true,"Handicap",hcpNowTxt,hcpNow.d?`WHS · ${monYr(hcpNow.d)}`:"WHS"],
+                [true,"Handicap",hcpNowTxt,hcpNow&&hcpNow.d?`WHS · ${monYr(hcpNow.d)}`:"WHS"],
                 [false,"Most Played",cStats[0]?.course||"—",`${cStats[0]?.played||0} rounds`],
                 [true,"Avg to Par",rounds.length?`+${avg(rounds.map(r=>r.scoreToPar).filter(v=>v!=null))}`:"—",`per-course par · ${rounds.length} rounds`],
               ].map(([g,lbl,val,sub],i)=>(
@@ -1279,7 +1273,7 @@ function App() {
               <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:9,color:INL,letterSpacing:1,marginBottom:6}}>HANDICAP PROGRESSION</div>
               <LineChart points={hcpSeries.map(p=>({x:p.x,y:p.y}))} color={BR} dec={1}/>
               <div style={{display:"flex",justifyContent:"space-between",fontSize:9,color:INL,fontFamily:"'IBM Plex Mono',monospace",marginTop:4}}>
-                <span>{hcpFirst.x} · {hcpFirst.y.toFixed(1)}</span><span>{hcpNow.x} · {hcpNowTxt}</span>
+                {hcpFirst&&hcpNow?<><span>{hcpFirst.x} · {hcpFirst.y.toFixed(1)}</span><span>{hcpNow.x} · {hcpNowTxt}</span></>:<span>No handicap data yet. Run Sync All on the Sync tab.</span>}
               </div>
             </div>
 
@@ -1526,7 +1520,7 @@ function App() {
                 const cr=parseFloat(d.cr), sl=parseFloat(d.slope), ready=cr>0&&sl>0;
                 const par=cd.holes.reduce((a,h)=>a+(h.par||0),0);
                 const siOk=validSI(cd.holes);
-                const chNow=ready?courseHcp(hcpNow.y,cr,sl,par):null;
+                const chNow=ready&&hcpNow?courseHcp(hcpNow.y,cr,sl,par):null;
                 const setCh=(k,v)=>setChData(q=>({...q,[cd.name]:{...(q[cd.name]||{tee:"",cr:"",slope:""}),[k]:v}}));
                 return (
                   <div key={cd.name} style={{background:"#fff",border:`1px solid ${CRD}`,borderRadius:10,padding:"12px 14px",marginBottom:10}}>
@@ -1542,7 +1536,7 @@ function App() {
                       ))}
                     </div>
                     <div style={{fontSize:12,color:ready?GM:INM}}>
-                      {ready ? `At your handicap of ${hcpNowTxt} you would get ${fmtCh(chNow)} shots here.` : "Add the rating and slope to switch on automatic counting scores."}
+                      {ready ? (hcpNow ? `At your handicap of ${hcpNowTxt} you would get ${fmtCh(chNow)} shots here.` : "Rating and slope are set. Sync your rounds to see the shots you would get.") : "Add the rating and slope to switch on automatic counting scores."}
                     </div>
                     {ready && siOk && cd.par && par!==cd.par && <div style={{fontSize:12,color:RD,marginTop:4}}>⚠️ The hole pars add up to {par} but the course par is {cd.par}, so a hole par is probably wrong. Sync this course's tab.</div>}
                     {ready && !siOk && <div style={{fontSize:12,color:RD,marginTop:4}}>⚠️ Stroke indexes (SI) for this course are missing or repeat, so counting scores can't be calculated yet. The app holds: {cd.holes.map(h=>h.si).join(", ")} ({siProblem(cd.holes)}). Sync this course's tab, or fix the SI in your sheet and sync again.</div>}
