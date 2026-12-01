@@ -1531,10 +1531,10 @@ function App() {
                       <span style={{fontSize:11,color:INM}}>Par {par}</span>
                     </div>
                     {CH_FLAGS[cd.name] && <div style={{fontSize:12,color:"#8a5a00",background:"#fff7e6",border:"1px solid #f0d9a8",borderRadius:6,padding:"6px 10px",marginTop:6}}>{CH_FLAGS[cd.name]}</div>}
-                    <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8,margin:"8px 0"}}>
+                    <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8,margin:"8px 0"}}>
                       {[["Tee","tee","text"],["Course rating","cr","number"],["Slope","slope","number"]].map(([l,k,t])=>(
-                        <div key={k} style={S.field}><label style={S.fLabel}>{l}</label>
-                          <input type={t} inputMode={t==="number"?"decimal":undefined} step={k==="cr"?"0.1":undefined} style={S.fInput} value={d[k]||""} onChange={e=>setCh(k,e.target.value)}/></div>
+                        <div key={k} style={{...S.field,minWidth:0}}><label style={S.fLabel}>{l}</label>
+                          <input type={t} inputMode={t==="number"?"decimal":undefined} step={k==="cr"?"0.1":undefined} style={{...S.fInput,width:"100%",minWidth:0}} value={d[k]||""} onChange={e=>setCh(k,e.target.value)}/></div>
                       ))}
                     </div>
                     <div style={{fontSize:12,color:ready?GM:INM}}>
@@ -1557,18 +1557,18 @@ function App() {
             <div style={{marginTop:28}}>
               <div style={S.secTitle}>Add a new course</div>
               <div style={{fontSize:12,color:INM,marginBottom:12}}>For a course that isn't in the list yet. Copy the details from the scorecard and handicap board. It appears in the Log dropdown straight away. New courses are logged in the app (they don't sync from your sheet).</div>
-              <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(130px,1fr))",gap:8,marginBottom:10}}>
+              <div style={{display:"grid",gridTemplateColumns:"repeat(2,minmax(0,1fr))",gap:8,marginBottom:10}}>
                 {[["Course name","name","text"],["Tee","tee","text"],["Course rating","cr","number"],["Slope","slope","number"]].map(([l,k,t])=>(
-                  <div key={k} style={S.field}><label style={S.fLabel}>{l}</label>
-                    <input type={t} inputMode={t==="number"?"decimal":undefined} style={S.fInput} value={newC[k]} onChange={e=>setNewC(q=>({...q,[k]:e.target.value}))}/></div>
+                  <div key={k} style={{...S.field,minWidth:0}}><label style={S.fLabel}>{l}</label>
+                    <input type={t} inputMode={t==="number"?"decimal":undefined} style={{...S.fInput,width:"100%",minWidth:0}} value={newC[k]} onChange={e=>setNewC(q=>({...q,[k]:e.target.value}))}/></div>
                 ))}
               </div>
-              <div style={{display:"grid",gridTemplateColumns:"34px 1fr 1fr 1fr",gap:6,alignItems:"center"}}>
+              <div style={{display:"grid",gridTemplateColumns:"34px repeat(3,minmax(0,1fr))",gap:6,alignItems:"center"}}>
                 <span/>{["PAR","STROKE INDEX","YARDS"].map(h=><span key={h} style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:9,letterSpacing:1,color:INM}}>{h}</span>)}
                 {newC.rows.map((r,i)=>[
                   <span key={"n"+i} style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:INL}}>{i+1}</span>,
                   ...["par","si","yards"].map(k=>
-                    <input key={k+i} type="number" inputMode="numeric" style={{...S.fInput,padding:"5px 6px",fontSize:12,minWidth:0}} value={r[k]}
+                    <input key={k+i} type="number" inputMode="numeric" style={{...S.fInput,padding:"5px 6px",fontSize:12,minWidth:0,width:"100%"}} value={r[k]}
                       onChange={e=>setNewC(q=>({...q,rows:q.rows.map((x,j)=>j===i?{...x,[k]:e.target.value}:x)}))}/>)
                 ])}
               </div>
@@ -1760,11 +1760,11 @@ function App() {
             },[]).map(([label,start])=>(
               <div key={label}>
                 <div style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:9,color:INL,letterSpacing:1,margin:"8px 0 4px"}}>{label}</div>
-                <div style={{display:"grid",gridTemplateColumns:"repeat(9,1fr)",gap:3,marginBottom:4}}>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(9,minmax(0,1fr))",gap:3,marginBottom:4}}>
                   {Array.from({length:9},(_,i)=>(
-                    <div key={i} style={{display:"flex",flexDirection:"column",gap:2,alignItems:"center"}}>
+                    <div key={i} style={{display:"flex",flexDirection:"column",gap:2,alignItems:"center",minWidth:0}}>
                       <span style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:9,color:INL}}>{start+i+1}</span>
-                      <input type="number" min="1" max="15" style={{...S.fInput,textAlign:"center",padding:"5px 1px",fontSize:12,fontFamily:"'IBM Plex Mono',monospace"}}
+                      <input type="number" min="1" max="15" style={{...S.fInput,textAlign:"center",padding:"5px 1px",fontSize:12,fontFamily:"'IBM Plex Mono',monospace",width:"100%",minWidth:0}}
                         value={logForm.holes[start+i]||""} onChange={e=>setLogForm(f=>{const h=[...f.holes];h[start+i]=e.target.value;return{...f,holes:h};})}/>
                     </div>
                   ))}
