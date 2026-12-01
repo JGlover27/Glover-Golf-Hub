@@ -749,7 +749,11 @@ function App() {
   const [newCMsg, setNewCMsg] = useState("");
   function saveCounting(id, raw){
     const v = raw===""||isNaN(parseFloat(raw)) ? null : parseFloat(raw);
-    const next = roundsRef.current.map(x=>x.id===id?{...x,handicapCounting:v}:x);
+    // Editing a counting score changes the handicap from that round onwards, so drop the sheet's stored "Handicap After" for it and every later round and let the app recalculate them.
+    const edited = roundsRef.current.find(x=>x.id===id);
+    const from = edited ? String(edited.date) : "";
+    const next = roundsRef.current.map(x=>x.id===id ? {...x,handicapCounting:v,handicapAfter:null}
+      : (edited && String(x.date) >= from ? {...x,handicapAfter:null} : x));
     commitRounds(()=>next);
     const m = computeHandicaps(next);
     const pts = next.map(r=>{const h=r.handicapAfter??m.get(r.id)??null; return {d:String(r.date),h:(h===null||h===""||isNaN(parseFloat(h)))?null:parseFloat(h)};}).filter(x=>x.h!=null).sort((a,b)=>a.d.localeCompare(b.d));
