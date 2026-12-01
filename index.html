@@ -154,10 +154,10 @@ const ALL_COURSES = [
     holes:[{n:1,par:4,yards:283,si:13},{n:2,par:4,yards:482,si:2},{n:3,par:4,yards:290,si:17},{n:4,par:4,yards:470,si:11},{n:5,par:4,yards:420,si:1},{n:6,par:3,yards:145,si:9},{n:7,par:3,yards:190,si:3},{n:8,par:4,yards:310,si:15},{n:9,par:4,yards:303,si:7},{n:10,par:4,yards:340,si:12},{n:11,par:3,yards:114,si:6},{n:12,par:4,yards:244,si:14},{n:13,par:3,yards:149,si:4},{n:14,par:4,yards:126,si:16},{n:15,par:4,yards:246,si:2},{n:16,par:3,yards:92,si:18},{n:17,par:3,yards:140,si:10},{n:18,par:4,yards:268,si:8}]
   },
   { name:"Three Locks", par:70, front:35, back:35, yards:5720,
-    holes:[{n:1,par:4,yards:386,si:5},{n:2,par:3,yards:89,si:19},{n:3,par:4,yards:307,si:9},{n:4,par:4,yards:383,si:1},{n:5,par:4,yards:386,si:3},{n:6,par:3,yards:151,si:13},{n:7,par:5,yards:446,si:11},{n:8,par:4,yards:515,si:7},{n:9,par:3,yards:143,si:15},{n:10,par:3,yards:155,si:18},{n:11,par:5,yards:452,si:8},{n:12,par:4,yards:385,si:6},{n:13,par:4,yards:381,si:10},{n:14,par:3,yards:211,si:2},{n:15,par:4,yards:472,si:4},{n:16,par:4,yards:370,si:12},{n:17,par:3,yards:158,si:16},{n:18,par:4,yards:350,si:4}]
+    holes:[{n:1,par:4,yards:386,si:5},{n:2,par:3,yards:89,si:17},{n:3,par:4,yards:307,si:9},{n:4,par:4,yards:363,si:1},{n:5,par:4,yards:386,si:3},{n:6,par:3,yards:151,si:13},{n:7,par:5,yards:446,si:11},{n:8,par:5,yards:515,si:7},{n:9,par:3,yards:143,si:15},{n:10,par:3,yards:155,si:18},{n:11,par:5,yards:452,si:8},{n:12,par:4,yards:385,si:6},{n:13,par:4,yards:381,si:10},{n:14,par:3,yards:211,si:2},{n:15,par:5,yards:472,si:14},{n:16,par:4,yards:370,si:12},{n:17,par:3,yards:158,si:16},{n:18,par:4,yards:350,si:4}]
   },
   { name:"Weston Turville", par:69, front:34, back:35, yards:5583,
-    holes:[{n:1,par:4,yards:362,si:4},{n:2,par:4,yards:389,si:4},{n:3,par:3,yards:140,si:12},{n:4,par:3,yards:112,si:18},{n:5,par:4,yards:384,si:2},{n:6,par:3,yards:166,si:6},{n:7,par:4,yards:445,si:14},{n:8,par:4,yards:296,si:8},{n:9,par:4,yards:300,si:10},{n:10,par:3,yards:168,si:7},{n:11,par:5,yards:500,si:17},{n:12,par:4,yards:324,si:11},{n:13,par:4,yards:384,si:3},{n:14,par:4,yards:335,si:15},{n:15,par:4,yards:382,si:1},{n:16,par:3,yards:283,si:13},{n:17,par:4,yards:325,si:13},{n:18,par:4,yards:397,si:9}]
+    holes:[{n:1,par:4,yards:362,si:10},{n:2,par:4,yards:389,si:4},{n:3,par:3,yards:140,si:12},{n:4,par:3,yards:112,si:18},{n:5,par:4,yards:384,si:2},{n:6,par:3,yards:166,si:6},{n:7,par:5,yards:445,si:14},{n:8,par:4,yards:296,si:8},{n:9,par:4,yards:300,si:16},{n:10,par:3,yards:168,si:7},{n:11,par:5,yards:506,si:17},{n:12,par:4,yards:324,si:11},{n:13,par:4,yards:384,si:3},{n:14,par:4,yards:335,si:15},{n:15,par:4,yards:382,si:1},{n:16,par:3,yards:168,si:13},{n:17,par:4,yards:325,si:5},{n:18,par:4,yards:397,si:9}]
   },
   { name:"Whipsnade", par:73, front:37, back:36, yards:6469,
     holes:[{n:1,par:5,yards:436,si:12},{n:2,par:4,yards:357,si:8},{n:3,par:3,yards:144,si:18},{n:4,par:5,yards:492,si:10},{n:5,par:4,yards:403,si:2},{n:6,par:5,yards:455,si:16},{n:7,par:3,yards:165,si:14},{n:8,par:4,yards:400,si:6},{n:9,par:4,yards:400,si:4},{n:10,par:4,yards:376,si:9},{n:11,par:5,yards:538,si:7},{n:12,par:4,yards:397,si:1},{n:13,par:3,yards:164,si:13},{n:14,par:4,yards:367,si:11},{n:15,par:4,yards:396,si:5},{n:16,par:4,yards:375,si:3},{n:17,par:3,yards:147,si:17},{n:18,par:5,yards:457,si:15}]
@@ -851,8 +851,9 @@ function App() {
     const sc=(holesArr||[]).slice(0,18).map(h=>parseInt(h));
     if(sc.length<18||sc.some(x=>!(x>0))) return {err:"holes"};
     if(!validSI(cd.holes)) return {err:"si"};
-    const idx=idxBefore(date); if(idx==null) return {err:"index"};
     const par=cd.holes.reduce((a,h)=>a+h.par,0);
+    if(cd.par && par!==cd.par) return {err:"par", sum:par, par:cd.par};
+    const idx=idxBefore(date); if(idx==null) return {err:"index"};
     const ch=courseHcp(idx,cr,slope,par);
     let ags=0, capped=0;
     cd.holes.forEach((h,i)=>{ const cap=h.par+2+shotsOnHole(ch,h.si); if(sc[i]>cap) capped++; ags+=Math.min(sc[i],cap); });
@@ -1539,6 +1540,7 @@ function App() {
                     <div style={{fontSize:12,color:ready?GM:INM}}>
                       {ready ? `At your handicap of ${hcpNowTxt} you would get ${fmtCh(chNow)} shots here.` : "Add the rating and slope to switch on automatic counting scores."}
                     </div>
+                    {ready && siOk && cd.par && par!==cd.par && <div style={{fontSize:12,color:RD,marginTop:4}}>⚠️ The hole pars add up to {par} but the course par is {cd.par}, so a hole par is probably wrong. Sync this course's tab.</div>}
                     {ready && !siOk && <div style={{fontSize:12,color:RD,marginTop:4}}>⚠️ Stroke indexes (SI) for this course are missing or repeat, so counting scores can't be calculated yet. The app holds: {cd.holes.map(h=>h.si).join(", ")} ({siProblem(cd.holes)}). Sync this course's tab, or fix the SI in your sheet and sync again.</div>}
                     {ready && <button style={{...S.btnO,marginTop:8,padding:"5px 10px",fontSize:11}} onClick={()=>setShowTbl(showTbl===cd.name?"":cd.name)}>{showTbl===cd.name?"Hide table":"View conversion table"}</button>}
                     {ready && showTbl===cd.name && <div style={{marginTop:8}}>
@@ -1739,6 +1741,7 @@ function App() {
                 {CH_FLAGS[logForm.course]&&<div style={{color:"#8a5a00",marginTop:4}}>⚠ {CH_FLAGS[logForm.course]}</div>}</div>;
               const msg = c.err==="setup" ? "Add this course's Course Rating and Slope under Courses → Handicap setup to get an automatic counting score."
                 : c.err==="si" ? "This course's stroke indexes (SI) aren't loaded or repeat, so a counting score can't be worked out. Check them under Courses → Handicap setup."
+                : c.err==="par" ? `This course's hole pars add up to ${c.sum} but its par is ${c.par}, so a counting score can't be trusted yet. Sync the course tab.`
                 : c.err==="index" ? "Your handicap before this date isn't known yet, so there's nothing to base the shots on."
                 : "Enter all 18 hole scores and the counting score is worked out for you.";
               return <div style={{fontSize:11,color:INM,marginBottom:12}}>{msg}</div>; })()}
