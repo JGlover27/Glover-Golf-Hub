@@ -2059,9 +2059,9 @@ function App() {
 
             {/* Per-tab sync status */}
             {[{key:"summary",label:"📋 Summary / Scores & Handicap"},
-              ...ALL_COURSES.map(c=>({key:c.name.toLowerCase().replace(/\s+/g,"-"),label:`⛳ ${c.name}`})),
+              ...ALL_COURSES.map(c=>({key:c.name.toLowerCase().replace(/\s+/g,"-"),label:`⛳ ${c.name}`,custom:!!c.custom,cname:c.name})),
               {key:"course-info",label:"ℹ️ Course Info"}
-            ].map(({key,label})=>{
+            ].map(({key,label,custom,cname})=>{
               const st=syncSt[key]||{};
               return (
                 <div key={key} style={{...S.card,marginBottom:8,padding:"10px 14px"}}>
@@ -2071,7 +2071,15 @@ function App() {
                     {st.loading&&<span style={{fontSize:11,color:INL}}>Syncing…</span>}
                     {st.msg&&!st.loading&&<span style={{fontSize:11,fontWeight:600,marginLeft:"auto",color:st.msg.startsWith("✓")?GM:RD}}>{st.msg}</span>}
                     {st.lastSync&&!st.loading&&<span style={{fontSize:10,color:INL}}>{st.lastSync}</span>}
-                    {!st.loading&&<button style={{...S.btnG,fontSize:11,padding:"4px 10px",marginLeft:"auto",opacity:sheetUrls["master"]?1:0.4}}
+                    {custom&&!st.loading&&<button style={{...S.btnO,fontSize:11,padding:"4px 10px",marginLeft:"auto",color:RD}} onClick={()=>{
+                      if(rounds.some(r=>r.course===cname)){ window.alert("There are still rounds logged for "+cname+". Delete those first (Rounds tab, or remove them from the sheet and sync)."); return; }
+                      if(!window.confirm("Remove "+cname+" from this app? This doesn't touch your Google Sheet.")) return;
+                      const i=ALL_COURSES.findIndex(c=>c.name===cname); if(i>=0) ALL_COURSES.splice(i,1);
+                      setCustomCourses(q=>q.filter(c=>c.name!==cname));
+                      setChData(q=>{ const x={...q}; delete x[cname]; return x; });
+                      persistCourses();
+                    }}>✕ Remove</button>}
+                    {!st.loading&&<button style={{...S.btnG,fontSize:11,padding:"4px 10px",marginLeft:custom?0:"auto",opacity:sheetUrls["master"]?1:0.4}}
                       disabled={!sheetUrls["master"]} onClick={()=>syncTab(key,sheetUrls["master"])}>⟳</button>}
                   </div>
                 </div>
