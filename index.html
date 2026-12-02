@@ -918,7 +918,10 @@ function App() {
     const total=logForm.holes.reduce((s,h)=>s+(parseInt(h)||0),0);
     const hcNum = isNaN(effCount) ? null : effCount;
     const hAfter = hcNum==null ? null : (computeHandicaps([...rounds,{id:"__new",date:logForm.date,handicapCounting:hcNum,handicapAfter:null}]).get("__new") ?? null);
-    setRounds(r=>[...r,{...logForm,course:cd.name,par:cd.par,totalScore:total||null,handicapCounting:hcNum,handicapAfter:null,id:Date.now(),detailLoaded:false,front9:null,back9:null}]);
+    const all18 = logForm.holes.every(h=>parseInt(h)>0);
+    const f9 = all18 ? logForm.holes.slice(0,9).reduce((t,h)=>t+(parseInt(h)||0),0) : null;
+    const b9 = all18 ? logForm.holes.slice(9).reduce((t,h)=>t+(parseInt(h)||0),0) : null;
+    setRounds(r=>[...r,{...logForm,course:cd.name,par:cd.par,totalScore:total||null,scoreToPar:total?total-cd.par:null,handicapCounting:hcNum,handicapAfter:null,id:Date.now(),detailLoaded:all18,fromApp:all18,front9:f9,back9:b9}]);
     const scores=logForm.holes.map(h=>parseInt(h)||0);
     const url=sheetBase(), key=writeKeys[url];
     const form=logForm;
@@ -967,7 +970,7 @@ function App() {
         // summary numbers. Re-importing Summary therefore never wipes hole data.
         const nc = s => String(s||"").trim().toLowerCase().replace(/\s+/g," ");
         const byKey = {};
-        roundsRef.current.filter(r=>r.fromSheet && r.detailLoaded).forEach(r=>{ byKey[nc(r.course)+"|"+r.date]=r; });
+        roundsRef.current.filter(r=>(r.fromSheet||r.fromApp) && r.detailLoaded).forEach(r=>{ byKey[nc(r.course)+"|"+r.date]=r; });
         let withHoles = 0;
         // A counting score typed in the app is kept when the sheet's cell for that round is blank
         const typedCount = {};
@@ -1069,7 +1072,7 @@ function App() {
         // between the two tabs is shown in the Data check on the Sync tab so it can be fixed in the sheet.
         const tabDates = new Set(freshRounds.map(r => r.date));
         commitRounds(prev => [
-          ...prev.filter(r => ncC(r.course) !== ncC(courseName) || (!r.detailLoaded && !tabDates.has(r.date))),
+          ...prev.filter(r => ncC(r.course) !== ncC(courseName) || (!r.detailLoaded && !tabDates.has(r.date)) || (r.fromApp && !tabDates.has(r.date))),
           ...freshRounds,
         ]);
 
@@ -1549,7 +1552,7 @@ function App() {
                     const cp=ALL_COURSES.find(c=>c.name===r.course)?.par||72;
                     const stp=r.scoreToPar??(r.totalScore?r.totalScore-cp:null);
                     return <tr key={r.id}>
-                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",color:INL,fontSize:10}}>{!r.fromSheet&&r.detailLoaded===false&&r.id>1e11
+                      <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",color:INL,fontSize:10}}>{!r.fromSheet&&(r.detailLoaded===false||r.fromApp)&&r.id>1e11
                         ? <button title="Delete this round" aria-label="Delete this round" style={{background:"none",border:"none",color:RD,cursor:"pointer",fontSize:13,padding:0}} onClick={()=>{ if(window.confirm("Delete this "+r.course+" round?")) commitRounds(prev=>prev.filter(x=>x.id!==r.id)); }}>✕</button>
                         : (r.id<=40?r.id:"")}</td>
                       <td style={{...S.td,fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{fmtD(r.date)}</td>
