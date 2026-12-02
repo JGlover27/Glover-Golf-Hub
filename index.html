@@ -741,6 +741,11 @@ function App() {
   const [newCMsg, setNewCMsg] = useState("");
   const [friendUrl,setFriendUrl] = useState("");
   const [linkMsg,setLinkMsg] = useState("");
+  const [logNew,setLogNew] = useState(blankNewCourse());   // details for a course typed into Log that the app doesn't know yet
+  const [logYards,setLogYards] = useState(false);          // optional per-hole yardages for that course
+  const [writeKeys,setWriteKeys] = useState({});           // secret per sheet link, lets the app add rounds to the sheet
+  const [saveToSheet,setSaveToSheet] = useState(true);
+  const [sheetMsg,setSheetMsg] = useState(null);           // {kind:"busy"|"ok"|"err", text}
   function saveCounting(id, raw){
     const v = raw===""||isNaN(parseFloat(raw)) ? null : parseFloat(raw);
     // Editing a counting score changes the handicap from that round onwards, so drop the sheet's stored "Handicap After" for it and every later round and let the app recalculate them.
@@ -770,6 +775,8 @@ function App() {
       try { const ch=JSON.parse(localStorage.getItem("fl:chdata")||"null"); if(ch&&typeof ch==="object") setChData({...CH_DEFAULTS,...ch}); } catch {}
       try { applySavedCourses(JSON.parse(localStorage.getItem("fl:courses")||"null")); } catch {}
       try { const c = JSON.parse(localStorage.getItem("fl:clubs")||"null"); if (Array.isArray(c) && c.length) setClubs(c); } catch {}
+      try { const wk=JSON.parse(localStorage.getItem("fl:writekeys")||"null"); if(wk&&typeof wk==="object") setWriteKeys(wk); } catch {}
+      try { if(localStorage.getItem("fl:savesheet")==="0") setSaveToSheet(false); } catch {}
       setStorageLoaded(true);
     }
     load();
@@ -793,7 +800,8 @@ function App() {
     if (!storageLoaded) return;
     try { localStorage.setItem("fl:friendurl", friendUrl); } catch {}
     try { localStorage.setItem("fl:chdata", JSON.stringify(chData)); localStorage.setItem("fl:newcourses", JSON.stringify(customCourses)); } catch {}
-  }, [chData, customCourses, friendUrl, storageLoaded]);
+    try { localStorage.setItem("fl:writekeys", JSON.stringify(writeKeys)); localStorage.setItem("fl:savesheet", saveToSheet?"1":"0"); } catch {}
+  }, [chData, customCourses, friendUrl, writeKeys, saveToSheet, storageLoaded]);
 
   // Persist URLs to artifact storage
   useEffect(()=>{
@@ -843,10 +851,10 @@ function App() {
 
   // ── Counting score from hole scores: each hole capped at par + 2 + shots received; counting score = capped total - par ──
   function idxBefore(date){ const prev=hcpPts.filter(q=>String(q.d)<String(date)); return prev.length?prev[prev.length-1].y:null; }
-  function calcCounting(holesArr, courseName, date){
-    const cd=ALL_COURSES.find(c=>c.name===courseName);
+  function calcCounting(holesArr, courseName, date, ov){
+    const cd=(ov&&ov.cd)||ALL_COURSES.find(c=>c.name===courseName);
     if(!cd) return {err:"course"};
-    const d=chData[courseName]||{}; const cr=parseFloat(d.cr), slope=parseFloat(d.slope);
+    const d=(ov&&ov.ch)||chData[courseName]||{}; const cr=parseFloat(d.cr), slope=parseFloat(d.slope);
     if(!(cr>0&&slope>0)) return {err:"setup"};
     const sc=(holesArr||[]).slice(0,18).map(h=>parseInt(h));
     if(sc.length<18||sc.some(x=>!(x>0))) return {err:"holes"};
@@ -855,13 +863,75 @@ function App() {
     if(cd.par && par!==cd.par) return {err:"par", sum:par, par:cd.par};
     const idx=idxBefore(date); if(idx==null) return {err:"index"};
     const ch=courseHcp(idx,cr,slope,par);
-    let ags=0, capped=0;
-    cd.holes.forEach((h,i)=>{ const cap=h.par+2+shotsOnHole(ch,h.si); if(sc[i]>cap) capped++; ags+=Math.min(sc[i],cap); });
-    return {count:ags-par, ch, idx, capped, tee:d.tee};
+    let ags=0, capped=0; const cappedHoles=[];
+    cd.holes.forEach((h,i)=>{ const cap=h.par+2+shotsOnHole(ch,h.si); if(sc[i]>cap){ capped++; cappedHoles.push({n:h.n,par:h.par,si:h.si,score:sc[i],cap}); } ags+=Math.min(sc[i],cap); });
+    return {count:ags-par, ch, idx, capped, cappedHoles, gross:sc.reduce((a,b)=>a+b,0), par, tee:d.tee};
   }
-  const logCalc = calcCounting(logForm.holes, logForm.course, logForm.date);
+  // A course typed into Log that the app doesn't know yet: collect its details inline
+  const logName = logForm.course.trim();
+  const logIsNew = !!logName && !ALL_COURSES.some(c=>c.name.toLowerCase()===logName.toLowerCase());
+  const logNewResult = (()=>{
+    if(!logIsNew) return null;
+    const pars=logNew.rows.map(r=>parseInt(r.par)), sis=logNew.rows.map(r=>parseInt(r.si));
+    if(pars.some(x=>!(x>=3&&x<=6))) return {err:"Every hole needs a par between 3 and 6."};
+    if(new Set(sis).size!==18||sis.some(x=>!(x>=1&&x<=18))) return {err:"Stroke indexes must use 1 to 18 once each."};
+    const holes=logNew.rows.map((r,i)=>({n:i+1,par:pars[i],yards:logYards?(parseInt(r.yards)||0):0,si:sis[i],sheetAvgToPar:null}));
+    const sum=(a,b)=>holes.slice(a,b).reduce((t,h)=>t+h.par,0);
+    return {course:{name:logName,par:sum(0,18),front:sum(0,9),back:sum(9,18),yards:holes.reduce((t,h)=>t+h.yards,0),
+      par3s:holes.filter(h=>h.par===3).length,par4s:holes.filter(h=>h.par===4).length,par5s:holes.filter(h=>h.par===5).length,holes}};
+  })();
+  const logOv = logNewResult&&logNewResult.course ? {cd:logNewResult.course, ch:{tee:logNew.tee,cr:logNew.cr,slope:logNew.slope}} : undefined;
+  const logCalc = calcCounting(logForm.holes, logIsNew?logName:logForm.course, logForm.date, logOv);
   const typedCount = parseFloat(logForm.handicapCounting);
   const effCount = !isNaN(typedCount) ? typedCount : (logCalc.count!=null ? logCalc.count : NaN);
+
+  // ── Add a round to the Google Sheet (needs the sheet's write key; see the script's WRITE_KEY) ──
+  const sheetBase = () => (sheetUrls["master"]||"").trim().split("?")[0];
+  async function writeRoundToSheet(payload){
+    const url=sheetBase(), key=writeKeys[url];
+    setSheetMsg({kind:"busy",text:"☁️ Saving to the sheet…"});
+    try{
+      const res=await fetch(url+"?action=addRound&key="+encodeURIComponent(key)+"&payload="+encodeURIComponent(JSON.stringify(payload)),{method:"GET",redirect:"follow"});
+      if(!res.ok) throw new Error("HTTP "+res.status);
+      const text=await res.text(); const a=text.indexOf("{"), b=text.lastIndexOf("}");
+      if(a===-1) throw new Error("The script sent nothing readable back. Is the new script version deployed?");
+      const j=JSON.parse(text.slice(a,b+1));
+      if(j.error) throw new Error(j.error);
+      setSheetMsg({kind:"ok",text:`✓ Saved to the sheet: ${j.course} column ${j.column}, Summary row ${j.summaryRow}, round ${j.round}.`+(j.createdTab?` New tab "${j.course}" created`:"")+(j.createdCourseInfo?(j.createdTab?" and":" New")+" Course Info row added.":(j.createdTab?".":""))});
+    }catch(e){
+      setSheetMsg({kind:"err",text:`⚠️ Saved here, but not to the sheet: ${e.message}`});
+    }
+  }
+  async function saveLogRound(){
+    const name=logForm.course.trim();
+    if(!name||!logForm.date){ window.alert("Pick a date and a course first."); return; }
+    let cd=ALL_COURSES.find(c=>c.name.toLowerCase()===name.toLowerCase());
+    let ch=null;
+    if(!cd){
+      if(!logNewResult||logNewResult.err){ window.alert((logNewResult&&logNewResult.err)||"Fill in the new course's details first."); return; }
+      addCustomCourses([logNewResult.course]); setCustomCourses(q=>[...q,logNewResult.course]);
+      cd=ALL_COURSES.find(c=>c.name.toLowerCase()===name.toLowerCase());
+      ch={tee:logNew.tee||"Yellow",cr:logNew.cr,slope:logNew.slope};
+      if(parseFloat(ch.cr)>0&&parseFloat(ch.slope)>0) setChData(q=>({...q,[cd.name]:ch}));
+      persistCourses();
+    } else ch=chData[cd.name]||null;
+    const total=logForm.holes.reduce((s,h)=>s+(parseInt(h)||0),0);
+    const hcNum = isNaN(effCount) ? null : effCount;
+    const hAfter = hcNum==null ? null : (computeHandicaps([...rounds,{id:"__new",date:logForm.date,handicapCounting:hcNum,handicapAfter:null}]).get("__new") ?? null);
+    setRounds(r=>[...r,{...logForm,course:cd.name,par:cd.par,totalScore:total||null,handicapCounting:hcNum,handicapAfter:null,id:Date.now(),detailLoaded:false,front9:null,back9:null}]);
+    const scores=logForm.holes.map(h=>parseInt(h)||0);
+    const url=sheetBase(), key=writeKeys[url];
+    const form=logForm;
+    setLogForm(f=>({...f,course:cd.name,holes:Array(18).fill(""),notes:"",handicapCounting:""}));
+    setLogNew(blankNewCourse()); setLogYards(false);
+    setTab("rounds");
+    if(saveToSheet && url && key){
+      if(scores.some(x=>!(x>0))){ setSheetMsg({kind:"err",text:"⚠️ Saved here only: the sheet needs all 18 hole scores."}); return; }
+      await writeRoundToSheet({course:cd.name,date:form.date,holes:scores,counting:hcNum,handicapAfter:hAfter,
+        courseDetails:{tee:(ch&&ch.tee)||"Yellow",cr:parseFloat(ch&&ch.cr)||null,slope:parseFloat(ch&&ch.slope)||null,
+          holes:cd.holes.map(h=>({par:h.par,si:h.si,yards:h.yards||0}))}});
+    }
+  }
 
   // AI Caddie
   async function askAI() {
@@ -1279,6 +1349,11 @@ function App() {
             ))}
           </div>
         </div>
+
+        {sheetMsg && <div style={{background:sheetMsg.kind==="ok"?"#eef6ee":sheetMsg.kind==="err"?"#fff1f0":"#f4f1e8",border:`1px solid ${sheetMsg.kind==="ok"?"#b9d6b9":sheetMsg.kind==="err"?"#f0b8b0":CRD}`,color:sheetMsg.kind==="err"?RD:INK,borderRadius:8,padding:"10px 12px",fontSize:12,lineHeight:1.5,margin:"0 0 12px",display:"flex",gap:10,alignItems:"flex-start"}}>
+          <span style={{flex:1}}>{sheetMsg.text}</span>
+          {sheetMsg.kind!=="busy"&&<button style={{background:"none",border:"none",cursor:"pointer",fontSize:14,color:INM}} onClick={()=>setSheetMsg(null)}>✕</button>}
+        </div>}
 
         {/* ── DASHBOARD ── */}
         {tab==="dashboard" && (
@@ -1774,13 +1849,38 @@ function App() {
                 </div>
               ))}
             </div>
+            {logIsNew && (
+              <div style={{background:"#fff",border:`1px solid ${CRD}`,borderRadius:10,padding:"12px 14px",marginBottom:16}}>
+                <div style={{fontWeight:700,fontSize:14,marginBottom:4}}>New course: {logName}</div>
+                <div style={{fontSize:12,color:INM,marginBottom:10,lineHeight:1.5}}>The app doesn't know this course yet. Fill in its details once and it is saved for next time. Tee, rating and slope give you an automatic counting score. Yardages are optional.</div>
+                <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:8,marginBottom:10}}>
+                  {[["Tee","tee","text"],["Course rating","cr","number"],["Slope","slope","number"]].map(([l,k,t])=>(
+                    <div key={k} style={{...S.field,minWidth:0}}><label style={S.fLabel}>{l}</label>
+                      <input type={t} inputMode={t==="number"?"decimal":undefined} style={{...S.fInput,width:"100%",minWidth:0}} value={logNew[k]} onChange={e=>setLogNew(q=>({...q,[k]:e.target.value}))}/></div>
+                  ))}
+                </div>
+                <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,margin:"2px 0 10px",cursor:"pointer"}}>
+                  <input type="checkbox" checked={logYards} onChange={e=>setLogYards(e.target.checked)}/> Enter yardages for each hole (optional)
+                </label>
+                <div style={{display:"grid",gridTemplateColumns:logYards?"34px repeat(3,minmax(0,1fr))":"34px repeat(2,minmax(0,1fr))",gap:6,alignItems:"center"}}>
+                  <span/>{["PAR","STROKE INDEX",...(logYards?["YARDS"]:[])].map(h=><span key={h} style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:9,letterSpacing:1,color:INM}}>{h}</span>)}
+                  {logNew.rows.map((r,i)=>[
+                    <span key={"n"+i} style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,color:INL}}>{i+1}</span>,
+                    ...(logYards?["par","si","yards"]:["par","si"]).map(k=>
+                      <input key={k+i} type="number" inputMode="numeric" style={{...S.fInput,padding:"5px 6px",fontSize:12,minWidth:0,width:"100%"}} value={r[k]}
+                        onChange={e=>setLogNew(q=>({...q,rows:q.rows.map((x,j)=>j===i?{...x,[k]:e.target.value}:x)}))}/>)
+                  ])}
+                </div>
+                {logNewResult&&logNewResult.err&&<div style={{marginTop:8,fontSize:12,color:RD}}>{logNewResult.err}</div>}
+              </div>
+            )}
             {(()=>{ const c=logCalc; if(c.err==="course") return null;
               if(c.count!=null) return <div style={{background:"#eef6ee",border:"1px solid #b9d6b9",borderRadius:8,padding:"10px 12px",fontSize:12,marginBottom:14}}>
                 🧮 Calculated counting score: <strong>{c.count}</strong>
                 <span style={{color:INM}}> · handicap {c.idx.toFixed(1)} gives {fmtCh(c.ch)} shots{c.tee?` (${c.tee} tees)`:""} · {c.capped} hole{c.capped===1?"":"s"} capped</span>
                 {!isNaN(typedCount)&&typedCount!==c.count&&<div style={{color:INM,marginTop:4}}>You typed {typedCount} above, so that is used instead.</div>}
                 {CH_FLAGS[logForm.course]&&<div style={{color:"#8a5a00",marginTop:4}}>⚠ {CH_FLAGS[logForm.course]}</div>}</div>;
-              const msg = c.err==="setup" ? "Add this course's Course Rating and Slope under Courses → Handicap setup to get an automatic counting score."
+              const msg = c.err==="setup" ? (logIsNew ? "Fill in the Course rating and Slope in the new-course box above to get an automatic counting score." : "Add this course's Course Rating and Slope under Courses → Handicap setup to get an automatic counting score.")
                 : c.err==="si" ? "This course's stroke indexes (SI) aren't loaded or repeat, so a counting score can't be worked out. Check them under Courses → Handicap setup."
                 : c.err==="par" ? `This course's hole pars add up to ${c.sum} but its par is ${c.par}, so a counting score can't be trusted yet. Sync the course tab.`
                 : c.err==="index" ? "Your handicap before this date isn't known yet, so there's nothing to base the shots on."
@@ -1817,15 +1917,13 @@ function App() {
               <label style={S.fLabel}>Notes</label>
               <textarea style={{...S.fInput,resize:"vertical",minHeight:56}} value={logForm.notes} onChange={e=>setLogForm(f=>({...f,notes:e.target.value}))} placeholder="Conditions, highlights…"/>
             </div>
+            {(()=>{ const hasKey=!!writeKeys[sheetBase()];
+              return <label style={{display:"flex",alignItems:"center",gap:8,fontSize:12,marginBottom:12,cursor:hasKey?"pointer":"default",opacity:hasKey?1:.6}}>
+                <input type="checkbox" disabled={!hasKey} checked={hasKey&&saveToSheet} onChange={e=>setSaveToSheet(e.target.checked)}/>
+                Also save this round to the Google Sheet{!hasKey&&<span style={{color:INM}}> (set a write key on the Sync tab first)</span>}
+              </label>; })()}
             <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
-              <button style={{...S.btnG,fontSize:14,padding:"11px 22px"}} onClick={()=>{
-                if(!logForm.course.trim()||!logForm.date){ window.alert("Pick a date and a course first."); return; }
-                const total=logForm.holes.reduce((s,h)=>s+(parseInt(h)||0),0);
-                const hcNum = isNaN(effCount) ? null : effCount;
-                setRounds(r=>[...r,{...logForm,totalScore:total||null,handicapCounting:isNaN(hcNum)?null:hcNum,handicapAfter:null,id:Date.now(),detailLoaded:false,front9:null,back9:null}]);
-                setLogForm(f=>({...f,holes:Array(18).fill(""),notes:"",handicapCounting:""}));
-                setTab("rounds");
-              }}>💾 Save Round</button>
+              <button style={{...S.btnG,fontSize:14,padding:"11px 22px"}} onClick={saveLogRound}>💾 Save Round</button>
               <button style={S.btnO} onClick={()=>setLogForm(f=>({...f,holes:Array(18).fill(""),notes:""}))}>Clear</button>
             </div>
           </div>
@@ -1940,6 +2038,13 @@ function App() {
                 {(()=>{ const bx=(sheetUrls["master"]||"").trim(); return bx && bx!==APPS_SCRIPT_URL && bx!==friendUrl
                   ? <button style={{...S.btnO,fontSize:11,padding:"6px 12px"}} onClick={()=>{setFriendUrl(bx);setLinkMsg("✓ Saved as Sean's link. The Sean's link button now fills the box with it.");setTimeout(()=>setLinkMsg(""),6000);}}>Save box as Sean's link</button> : null; })()}
               </div>
+              {sheetBase() && <div style={{marginTop:12,paddingTop:10,borderTop:"1px solid #d9cfb8"}}>
+                <label style={{fontSize:11,fontWeight:600,color:INK}}>Sheet write key <span style={{fontWeight:400,color:INM}}>(lets Log add rounds to this sheet)</span></label>
+                <input style={{width:"100%",marginTop:4,padding:"8px 10px",border:"1px solid #d4c9b0",borderRadius:6,fontFamily:"'IBM Plex Mono',monospace",fontSize:11,outline:"none",background:CR}}
+                  placeholder="the WRITE_KEY from the script" autoCapitalize="off" autoCorrect="off" spellCheck={false}
+                  value={writeKeys[sheetBase()]||""} onChange={e=>{const v=e.target.value.trim(); const u=sheetBase(); setWriteKeys(p=>({...p,[u]:v}));}}/>
+                <div style={{fontSize:10,color:INM,marginTop:4,lineHeight:1.5}}>Needs the same secret in the script's WRITE_KEY line. Leave blank and this device only reads from the sheet. It isn't included in Copy backup.</div>
+              </div>}
               <div style={{marginTop:12,paddingTop:10,borderTop:"1px solid #d9cfb8"}}>
                 {linkMsg&&<div style={{fontSize:11,marginTop:8,fontWeight:600,color:linkMsg.startsWith("✓")?GM:RD}}>{linkMsg}</div>}
                 {manualUrl&&<input readOnly autoFocus value={manualUrl} onFocus={e=>e.target.select()} onClick={e=>e.target.select()}
@@ -1992,7 +2097,10 @@ function App() {
                 {dataCheck.cmp.length===0 ? `✓ Calculated counting scores match your sheet on all ${dataCheck.checked} rounds checked` : `⚠️ Calculated counting score differs from the recorded one on ${dataCheck.cmp.length} of ${dataCheck.checked} rounds`}
               </div>}
               {dataCheck.cmp.length>0 && <div style={{marginTop:6}}>
-                {dataCheck.cmp.map(({r,c})=><div key={r.id} style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11}}>{fmtD(r.date)} · {r.course} · recorded {r.handicapCounting} · calculated {c.count} (index {c.idx.toFixed(1)}, {fmtCh(c.ch)} shots, {c.capped} capped)</div>)}
+                {dataCheck.cmp.map(({r,c})=><div key={r.id} style={{fontFamily:"'IBM Plex Mono',monospace",fontSize:11,marginBottom:8}}>
+                  <div>{fmtD(r.date)} · {r.course} · recorded {r.handicapCounting} · calculated {c.count} (index {c.idx.toFixed(1)}, {fmtCh(c.ch)} shots, {c.capped} capped)</div>
+                  <div style={{color:INM}}>Gross {c.gross} on par {c.par}. {c.cappedHoles.length ? "Capped: "+c.cappedHoles.map(h=>`hole ${h.n} (par ${h.par}, SI ${h.si}) scored ${h.score}, counts as ${h.cap}`).join(" · ") : "No holes capped."}</div>
+                </div>)}
               </div>}
               {dataCheck.pairs.length>0 && <div style={{marginTop:10,background:"#fff7e6",border:"1px solid #f0d9a8",borderRadius:6,padding:"8px 10px"}}>
                 <div style={{fontWeight:700}}>Likely the same round with two different dates</div>
