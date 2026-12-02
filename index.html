@@ -838,7 +838,7 @@ function App() {
       worst: worst ?? "—", worstToPar: worst!=null ? worst-c.par : null,
       last:cr.length?cr[cr.length-1].date:"—"};
   }).filter(c=>c.played>0).sort((a,b)=>b.played-a.played);
-  const filtered = courseFilter==="All"?[...rounds].sort((a,b)=>b.date.localeCompare(a.date)):[...rounds].filter(r=>r.course===courseFilter).sort((a,b)=>b.date.localeCompare(a.date));
+  const filtered = courseFilter==="All"?[...rounds].sort((a,b)=>String(b.date).localeCompare(String(a.date))):[...rounds].filter(r=>r.course===courseFilter).sort((a,b)=>String(b.date).localeCompare(String(a.date)));
   const holeTotal = logForm.holes.reduce((s,h)=>s+(parseInt(h)||0),0);
 
   // ── Counting score from hole scores: each hole capped at par + 2 + shots received; counting score = capped total - par ──
@@ -884,7 +884,8 @@ function App() {
   function ingest(payload, sheetName) {
     let msg = "";
       if (payload.type === "scores") {
-        const imp = payload.rounds.filter(r=>r.course&&r.score).map((r,i)=>({
+        const noDate = payload.rounds.filter(r=>r.course&&r.score&&!String(r.date||"").trim()).length;
+        const imp = payload.rounds.filter(r=>r.course&&r.score&&String(r.date||"").trim()).map((r,i)=>({
           id: Date.now()+i, date:r.date, course:r.course,
           totalScore:r.score, scoreToPar:r.scoreToPar,
           handicapCounting:r.handicapCounting, handicapAfter:r.handicapAfter,
@@ -911,7 +912,7 @@ function App() {
         });
         const sheetKeys = new Set(imp.map(r=>nc(r.course)+"|"+r.date));
         commitRounds(p=>[...p.filter(r=>!r.fromSheet && !sheetKeys.has(nc(r.course)+"|"+r.date)),...merged]);
-        msg = (`✓ Imported ${imp.length} rounds from ${sheetName}`+(withHoles?` (${withHoles} kept their hole-by-hole data)`:""));
+        msg = (`✓ Imported ${imp.length} rounds from ${sheetName}`+(withHoles?` (${withHoles} kept their hole-by-hole data)`:"")+(noDate?` — ⚠️ ${noDate} row${noDate>1?"s":""} skipped: no date in the sheet`:""));
 
       } else if (payload.type === "course") {
         // Course-name matching is case/whitespace-insensitive: if the Apps
@@ -969,7 +970,7 @@ function App() {
         const oldByDate = {};
         roundsRef.current.filter(r=>ncC(r.course)===ncC(courseName)).forEach(r=>{ oldByDate[r.date]=r; });
         const freshRounds = (payload.rounds||[])
-          .filter(rd => rd.holes && rd.holes.some(h => h != null))
+          .filter(rd => rd.date && rd.holes && rd.holes.some(h => h != null))
           .map((rd, i) => {
             const holesArr = rd.holes.slice(0, 18).map(s => s != null ? String(s) : "");
             while (holesArr.length < 18) holesArr.push("");
@@ -1307,7 +1308,7 @@ function App() {
               <table style={S.tbl}>
                 <thead><tr>{["Date","Course","Score","vs Par","HCP Score"].map(h=><th key={h} style={S.th}>{h}</th>)}</tr></thead>
                 <tbody>
-                  {[...rounds].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,5).map(r=>{
+                  {[...rounds].sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,5).map(r=>{
                     const cp=ALL_COURSES.find(c=>c.name===r.course)?.par||72;
                     const stp=r.scoreToPar??(r.totalScore?r.totalScore-cp:null);
                     return <tr key={r.id}>
