@@ -969,6 +969,7 @@ function App() {
         const ncC = x => String(x||"").trim().toLowerCase().replace(/\s+/g," ");
         const oldByDate = {};
         roundsRef.current.filter(r=>ncC(r.course)===ncC(courseName)).forEach(r=>{ oldByDate[r.date]=r; });
+        const undated = (payload.rounds||[]).filter(rd => !rd.date && rd.holes && rd.holes.some(h => h != null)).map(rd => rd.rawLabel||"?");
         const freshRounds = (payload.rounds||[])
           .filter(rd => rd.date && rd.holes && rd.holes.some(h => h != null))
           .map((rd, i) => {
@@ -1005,11 +1006,13 @@ function App() {
         const holeCountMsg = cleanHoles.length !== (payload.holes?.length||0)
           ? ` (cleaned from ${payload.holes.length} → ${cleanHoles.length})` : "";
         const noMatchMsg = !cd ? ` — ⚠️ "${sheetName}" doesn't match any known course, check the tab name` : "";
-        msg = (`✓ Loaded ${cleanHoles.length} holes, ${freshRounds.length} rounds for ${courseName}${holeCountMsg}${noMatchMsg}`);
+        msg = (`✓ Loaded ${cleanHoles.length} holes, ${freshRounds.length} rounds for ${courseName}${holeCountMsg}${noMatchMsg}${undated.length?` — ⚠️ ${undated.length} round column${undated.length>1?"s":""} skipped, date not readable: ${undated.slice(0,6).map(x=>'"'+x+'"').join(", ")}`:""}`);
       } else if (payload.type === "courseInfo") {
         // Update par-3/4/5 counts and par/yards for each course from the Course Info tab
         let updated = 0;
         const unmatched = [];
+        const created = [];
+        const ratingSet = [];
         const nn = x => String(x||"").trim().toLowerCase().replace(/\s+/g," ").replace(/\s*(golf (club|course|centre|center)|g\.?c\.?)$/,"");
         payload.courses.forEach(ci => {
           const target = nn(ci.course);
@@ -1020,14 +1023,25 @@ function App() {
             const loose = ALL_COURSES.filter(c => target && (nn(c.name).startsWith(target) || target.startsWith(nn(c.name))));
             if (loose.length === 1) cd = loose[0];
           }
+          const crOk = ci.cr>0 && ci.slope>0;
+          if (!cd && ci.course && !/^(total|average|avg|all)\b/i.test(String(ci.course).trim()) && (ci.par||ci.yards||crOk)) {
+            // A course the app doesn't know yet: create it. Its holes (par, yards, SI) arrive when its own tab syncs.
+            const nm = String(ci.course).trim();
+            const holes = Array.from({length:18},(_,i)=>({n:i+1,par:4,yards:0,si:0,sheetAvgToPar:null}));
+            const stub = {name:nm, par:ci.par||72, front:36, back:36, yards:ci.yards||0, par3s:ci.par3s||0, par4s:ci.par4s||0, par5s:ci.par5s||0, holes, auto:true};
+            addCustomCourses([stub]); setCustomCourses(q=>[...q,stub]);
+            cd = ALL_COURSES.find(c => c.name === nm);
+            if (cd) { cd.holesLoaded = false; created.push(nm); }
+          }
           if (cd) {
             if (ci.par)   cd.par   = ci.par;
             if (ci.yards) cd.yards = ci.yards;
             cd.par3s = ci.par3s; cd.par4s = ci.par4s; cd.par5s = ci.par5s;
+            if (crOk) { ratingSet.push(cd.name); setChData(q=>({...q,[cd.name]:{tee:ci.tee||(q[cd.name]&&q[cd.name].tee)||"Yellow",cr:String(ci.cr),slope:String(ci.slope)}})); }
             updated++;
           } else if (ci.course) unmatched.push(ci.course);
         });
-        msg = (`✓ Updated course info for ${updated} of ${payload.courses.length} courses` + (unmatched.length ? ` — not matched: ${unmatched.join(", ")}` : ""));
+        msg = (`✓ Updated course info for ${updated} of ${payload.courses.length} courses` + (created.length ? ` — added new: ${created.join(", ")}` : "") + (ratingSet.length ? ` — rating & slope set for ${ratingSet.length}` : "") + (unmatched.length ? ` — not matched: ${unmatched.join(", ")}` : ""));
       } else {
         throw new Error("Unrecognised data format — make sure you copy the full JSON");
       }
@@ -1118,11 +1132,15 @@ function App() {
   async function syncAll(){
     const url = sheetUrls["master"]||"";
     if(!url){setSt("master",{loading:false,msg:"✗ Choose a sheet (James or Sean) or paste a link first"});return;}
-    const keys=["summary",...ALL_COURSES.map(c=>c.name.toLowerCase().replace(/\s+/g,"-")),"course-info"]; // Summary first, Course Info last
+    const courseKeys=()=>ALL_COURSES.map(c=>c.name.toLowerCase().replace(/\s+/g,"-"));
     setSt("master",{loading:true,msg:""});
-    let ok=0;
-    for(const k of keys){ if(await syncTab(k, url)) ok++; }
-    setSt("master",{loading:false,msg:ok===keys.length?`✓ Synced all ${keys.length} tabs`:`${ok===0?"✗":"⚠️"} Synced ${ok} of ${keys.length} tabs — see the list below`,lastSync:stamp()});
+    let ok=0, total=0;
+    // Summary, then Course Info (it can add new courses and their rating/slope), then every course tab,
+    // then Course Info once more so its par/yards/counts win as before.
+    for(const k of ["summary","course-info"]){ total++; if(await syncTab(k, url)) ok++; }
+    for(const k of courseKeys()){ total++; if(await syncTab(k, url)) ok++; }
+    await syncTab("course-info", url);
+    setSt("master",{loading:false,msg:ok===total?`✓ Synced all ${total} tabs`:`${ok===0?"✗":"⚠️"} Synced ${ok} of ${total} tabs — see the list below`,lastSync:stamp()});
   }
 
   // ── Data check: which rounds are missing hole data or handicap numbers, and likely date mismatches ──
@@ -1877,6 +1895,9 @@ function App() {
                       style={{flex:1,fontSize:12,padding:"8px 12px",borderRadius:6,fontWeight:600,cursor:"pointer",border:"none",fontFamily:"'Inter',sans-serif",background:RD,color:"#fff"}}
                       onClick={()=>{
                         restorePristineCourses();
+                        for (let i=ALL_COURSES.length-1;i>=0;i--) if (ALL_COURSES[i].auto) ALL_COURSES.splice(i,1);
+                        setCustomCourses(q=>q.filter(c=>!c.auto));
+                        persistCourses();
                         setRounds([]);
                         try { localStorage.removeItem("fl:rounds"); } catch {}
                         try { localStorage.removeItem("fl:urls"); } catch {}
