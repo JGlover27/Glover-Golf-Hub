@@ -91,11 +91,9 @@ const CH_DEFAULTS = { "Tinsley": { tee:"Yellow", cr:"67.3", slope:"117" }, "Whip
   "Aylesbury Vale": { tee:"Yellow", cr:"70.2", slope:"118" }, "Three Locks": { tee:"Yellow", cr:"68.3", slope:"114" }, "Bulwell Forest": { tee:"Yellow", cr:"65.5", slope:"114" },
   "Tapton Park": { tee:"Yellow", cr:"68.5", slope:"120" }, "Beauchief": { tee:"Yellow", cr:"66.8", slope:"113" },
   "Bulwell Hall": { tee:"Yellow", cr:"67.7", slope:"122" },
-  "Concord": { tee:"", cr:"62.1", slope:"103" } };
+  "Concord": { tee:"Yellow", cr:"62.1", slope:"103" } };
 // Courses whose handicap details need a second look before you rely on them
-const CH_FLAGS = {
-  "Tapton Park": "Rating and slope were read from the board header only. The conversion table hasn't been checked against the board, and this course's tab must be synced first.",
-};
+const CH_FLAGS = {};
 function courseHcp(index, cr, slope, par){ return Math.floor(index*slope/113 + (cr-par) + 0.5 + 1e-9); } // 1e-9 stops a value of exactly x.5 rounding down through floating-point error
 // Shots given on a hole by stroke index (SI 1 = hardest). Negative course handicaps (plus) give shots back on the easiest holes.
 function shotsOnHole(ch, si){
@@ -130,7 +128,7 @@ function addCustomCourses(list){
     ALL_COURSES.push({...JSON.parse(JSON.stringify(c)), holesLoaded:true, custom:true});
   });
 }
-const blankNewCourse = () => ({name:"",tee:"",cr:"",slope:"",rows:Array.from({length:18},()=>({par:"",si:"",yards:""}))});
+const blankNewCourse = () => ({name:"",tee:"Yellow",cr:"",slope:"",rows:Array.from({length:18},()=>({par:"",si:"",yards:""}))});
 
 const DEFAULT_CLUBS = ["Driver","3 Wood","5 Wood","4 Hybrid","5 Iron","6 Iron","7 Iron","8 Iron","9 Iron","Pitching Wedge","Gap Wedge","Sand Wedge","Lob Wedge"].map((name,i)=>({id:i+1,name,carry:""}));
 
@@ -741,6 +739,8 @@ function App() {
   const [showTbl, setShowTbl] = useState("");
   const [newC, setNewC] = useState(blankNewCourse());
   const [newCMsg, setNewCMsg] = useState("");
+  const [friendUrl,setFriendUrl] = useState("");
+  const [linkMsg,setLinkMsg] = useState("");
   function saveCounting(id, raw){
     const v = raw===""||isNaN(parseFloat(raw)) ? null : parseFloat(raw);
     // Editing a counting score changes the handicap from that round onwards, so drop the sheet's stored "Handicap After" for it and every later round and let the app recalculate them.
@@ -766,6 +766,7 @@ function App() {
         if (u?.value) setSheetUrls(JSON.parse(u.value));
       } catch {} // key doesn't exist yet — keep empty
       try { const nc=JSON.parse(localStorage.getItem("fl:newcourses")||"null"); if(Array.isArray(nc)){ addCustomCourses(nc); setCustomCourses(nc); } } catch {}
+      try { const fu=localStorage.getItem("fl:friendurl"); if(fu) setFriendUrl(fu); } catch {}
       try { const ch=JSON.parse(localStorage.getItem("fl:chdata")||"null"); if(ch&&typeof ch==="object") setChData({...CH_DEFAULTS,...ch}); } catch {}
       try { applySavedCourses(JSON.parse(localStorage.getItem("fl:courses")||"null")); } catch {}
       try { const c = JSON.parse(localStorage.getItem("fl:clubs")||"null"); if (Array.isArray(c) && c.length) setClubs(c); } catch {}
@@ -790,8 +791,9 @@ function App() {
 
   useEffect(()=>{
     if (!storageLoaded) return;
+    try { localStorage.setItem("fl:friendurl", friendUrl); } catch {}
     try { localStorage.setItem("fl:chdata", JSON.stringify(chData)); localStorage.setItem("fl:newcourses", JSON.stringify(customCourses)); } catch {}
-  }, [chData, customCourses, storageLoaded]);
+  }, [chData, customCourses, friendUrl, storageLoaded]);
 
   // Persist URLs to artifact storage
   useEffect(()=>{
@@ -1114,7 +1116,7 @@ function App() {
 
   async function syncAll(){
     const url = sheetUrls["master"]||"";
-    if(!url){setSt("master",{loading:false,msg:"✗ Paste your Apps Script URL first"});return;}
+    if(!url){setSt("master",{loading:false,msg:"✗ Choose a sheet (James or Sean) or paste a link first"});return;}
     const keys=["summary",...ALL_COURSES.map(c=>c.name.toLowerCase().replace(/\s+/g,"-")),"course-info"]; // Summary first, Course Info last
     setSt("master",{loading:true,msg:""});
     let ok=0;
@@ -1154,6 +1156,28 @@ function App() {
 
   // ── Backup & restore (move everything between devices with one paste) ──
   const [urlCopied,setUrlCopied] = useState("");
+  const [manualUrl,setManualUrl] = useState("");
+  async function copyText(text){
+    try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch {}
+    try {
+      const ta=document.createElement("textarea"); ta.value=text; ta.setAttribute("readonly","");
+      ta.style.cssText="position:fixed;top:0;left:0;opacity:0;";
+      document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0,text.length);
+      const ok=document.execCommand("copy"); document.body.removeChild(ta); return !!ok;
+    } catch { return false; }
+  }
+  async function copyLink(url, who){
+    if(!url) return;
+    const ok = await copyText(url);
+    if (ok) { setManualUrl(""); setLinkMsg(`✓ Copied ${who} link`); setTimeout(()=>setLinkMsg(""),4000); }
+    else { setManualUrl(url); setLinkMsg("This browser blocked automatic copying. The link is selected below: press Ctrl+C (or long-press and choose Copy)."); }
+  }
+  function useLink(url, who){
+    if(!url) return;
+    setSheetUrls(p=>({...p,master:url}));
+    setLinkMsg(`✓ Now pointing at ${who}'s sheet. Wipe All Data first if this device holds someone else's rounds, then tap Sync All.`);
+    setTimeout(()=>setLinkMsg(""),9000);
+  }
   async function copyScriptUrl(){
     try { await navigator.clipboard.writeText(APPS_SCRIPT_URL); setUrlCopied("✓ Copied"); }
     catch { setSheetUrls(p=>({...p,master:APPS_SCRIPT_URL})); setUrlCopied("Put in the box — copy it from there"); }
@@ -1876,17 +1900,29 @@ function App() {
             <div style={{...S.cardG,border:`2px solid ${GL}`,marginBottom:16}}>
               <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
                 <div style={{width:8,height:8,borderRadius:"50%",background:sheetUrls["master"]?GL:"#ccc",boxShadow:sheetUrls["master"]?"0 0 0 3px rgba(82,183,136,.2)":"none"}}/>
-                <strong style={{fontSize:14}}>🔗 Apps Script URL</strong>
+                <strong style={{fontSize:14}}>🔗 Round Sync Import</strong>
                 {sheetUrls["master"]&&<span style={{marginLeft:"auto",fontSize:10,fontFamily:"'IBM Plex Mono',monospace",background:"rgba(82,183,136,.15)",color:GM,padding:"2px 7px",borderRadius:10}}>Connected</span>}
               </div>
               <div style={{fontSize:11,color:INM,marginBottom:10,lineHeight:1.6}}>
-                One URL syncs everything. Paste your deployed Apps Script URL here.
+                One link syncs everything. Choose whose sheet to read below, or paste a link into the box.
               </div>
               <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                 <input style={{flex:1,minWidth:140,padding:"8px 10px",border:"1px solid #d4c9b0",borderRadius:6,fontFamily:"'IBM Plex Mono',monospace",fontSize:11,outline:"none",background:CR}}
                   placeholder="https://script.google.com/macros/s/…/exec"
                   value={sheetUrls["master"]||""} onChange={e=>setSheetUrls(p=>({...p,master:e.target.value}))}/>
-                <button style={{...S.btnG,fontSize:11,padding:"8px 12px",whiteSpace:"nowrap"}} onClick={copyScriptUrl}>{urlCopied||"📋 Copy URL"}</button>
+              </div>
+              <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginTop:8}}>
+                <span style={{fontSize:11,color:INM}}>Fill the box with:</span>
+                <button style={{...S.btnG,fontSize:11,padding:"6px 12px"}} onClick={()=>useLink(APPS_SCRIPT_URL,"James")}>James's link</button>
+                <button style={{...S.btnG,fontSize:11,padding:"6px 12px",opacity:friendUrl?1:0.4}} disabled={!friendUrl} onClick={()=>useLink(friendUrl,"Sean")}>Sean's link</button>
+                {(()=>{ const bx=(sheetUrls["master"]||"").trim(); return bx && bx!==APPS_SCRIPT_URL && bx!==friendUrl
+                  ? <button style={{...S.btnO,fontSize:11,padding:"6px 12px"}} onClick={()=>{setFriendUrl(bx);setLinkMsg("✓ Saved as Sean's link. The Sean's link button now fills the box with it.");setTimeout(()=>setLinkMsg(""),6000);}}>Save box as Sean's link</button> : null; })()}
+              </div>
+              <div style={{marginTop:12,paddingTop:10,borderTop:"1px solid #d9cfb8"}}>
+                {linkMsg&&<div style={{fontSize:11,marginTop:8,fontWeight:600,color:linkMsg.startsWith("✓")?GM:RD}}>{linkMsg}</div>}
+                {manualUrl&&<input readOnly autoFocus value={manualUrl} onFocus={e=>e.target.select()} onClick={e=>e.target.select()}
+                  style={{width:"100%",marginTop:6,padding:"8px 10px",border:`2px solid ${GL}`,borderRadius:6,fontFamily:"'IBM Plex Mono',monospace",fontSize:11,background:"#fff"}}/>}
+                <div style={{fontSize:10,color:INM,marginTop:8,lineHeight:1.5}}>To switch sheet: 1) tap Wipe All Data, 2) tap James's or Sean's link, 3) tap Sync All Sheets. Each device keeps one set of rounds, and syncing a different sheet adds its rounds to whatever is already here. To set up Sean's link, paste it into the box and tap "Save box as Sean's link".</div>
               </div>
               {syncSt["master"]?.msg&&<div style={{fontSize:11,marginTop:6,fontWeight:600,color:syncSt["master"].msg.startsWith("✓")?GM:RD}}>{syncSt["master"].msg}</div>}
             </div>
